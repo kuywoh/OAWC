@@ -1,5 +1,5 @@
 import {store,scheduler,update} from "./app.js";
-import {today,addDays,clashes} from "./scheduling.js";
+import {today,addDays,clashes,validInterval} from "./scheduling.js";
 import {loadPublicEvents,matchEvents} from "./matching.js";
 const str=(description,maxLength=120)=>({type:"string",description,maxLength});
 const integer=description=>({type:"integer",description,minimum:0});
@@ -17,7 +17,7 @@ const defs=[
   }],
   ["get_profile","Read course, year, interests and preferred study hours when relevant.", "read",obj({}),()=>store.read().profile],
   ["find_free_time","Find free study windows using the preferred hours. Supply a date range.", "read",obj({from:date,to:date},["from","to"]),a=>({ok:true,windows:scheduler.free(a.from,a.to)})],
-  ["check_clashes","Check whether a proposed time overlaps existing items.", "read",obj({date,start:time,end:time},["date","start","end"]),a=>({ok:true,items:clashes(a,store.read().items)})],
+  ["check_clashes","Check whether a proposed time overlaps existing items.", "read",obj({date,start:time,end:time},["date","start","end"]),a=>validInterval(a)?({ok:true,items:clashes(a,store.read().items)}):({ok:false,reason:"Enter a valid date and time range."})],
   ["find_slot","Find the earliest free study slot of a duration in minutes within a date range.", "read",obj({duration:integer("Duration in minutes."),from:date,to:date},["duration","from","to"]),a=>scheduler.slot(a.duration,a.from,a.to)],
   ["add_task","Add one task explicitly requested by the student. A task may be unscheduled. If scheduled, provide date, start and end together.", "write",obj({title:str("Task title."),...timing},["title"]),a=>update(store.add({...a,type:"task"}),"Task added. Undo is available in Settings.")],
   ["add_event","Add one requested personal event with a date and start/end. It is flexible unless the student asks for a fixed time.", "write",obj({title:str("Event title."),date,start:time,end:time,fixed:{type:"boolean"}},["title","date","start","end"]),a=>update(store.add({...a,type:"event"}),"Event added. Undo is available in Settings.")],

@@ -1,4 +1,4 @@
-import {today, validInterval, clashes, parseDate, addDays} from "./scheduling.js";
+import {today, validInterval, clashes, parseDate, addDays,minutes} from "./scheduling.js";
 export const STORAGE_KEY="shipmunk.planner.v1";
 const initial=()=>({version:0,profile:{course:"",year:"",interests:"",studyStart:"08:00",studyEnd:"21:00"},items:[]});
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -18,7 +18,7 @@ export class PlannerStore {
     return {ok:true,version:next.version,persisted};
   }
   profile(p) {
-    if(!p.studyStart || !p.studyEnd || p.studyStart>=p.studyEnd) return {ok:false,reason:"Choose a study window with an end after its start."};
+    if(minutes(p.studyStart)===null || minutes(p.studyEnd)===null || p.studyStart>=p.studyEnd) return {ok:false,reason:"Choose a study window with an end after its start."};
     const n=this.read(); n.profile={course:String(p.course||"").trim().slice(0,100),year:String(p.year||"").trim().slice(0,40),
       interests:String(p.interests||"").trim().slice(0,500),studyStart:p.studyStart,studyEnd:p.studyEnd}; return this.commit(n);
   }

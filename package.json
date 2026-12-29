@@ -1,0 +1,1 @@
+{"name":"shipmunk","private":true,"type":"module","scripts":{"test":"node --test planner/tests/*.test.mjs opportunities/tests/*.test.mjs"}}

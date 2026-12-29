@@ -1,15 +1,17 @@
 import {today,addDays,freeWindows,minutes,clock,overlap,validInterval} from "./scheduling.js";
-// Set this to the board's public folder when deploying to separate hosts.
+// Set this to the board's HTTPS folder when deploying to separate hosts.
+export const PUBLIC_BOARD_URL="";
 export const boardBase=()=>{
+  if(PUBLIC_BOARD_URL) return new URL(PUBLIC_BOARD_URL);
   if(["localhost","127.0.0.1"].includes(location.hostname)&&location.port==="8080")
     return new URL("http://127.0.0.1:8081/");
   return new URL("../opportunities/",import.meta.url);
 };
 export async function loadPublicEvents() {
   // This fixed public file request contains no student data or search parameters.
-  const response=await fetch(new URL("events.json",boardBase()),{credentials:"omit",referrerPolicy:"no-referrer"});
+  const response=await fetch(new URL("agent-manifest.json",boardBase()),{credentials:"omit",referrerPolicy:"no-referrer"});
   if(!response.ok) throw new Error("The sample opportunity board is unavailable.");
-  const events=await response.json();
+  const events=(await response.json()).sample_events;
   if(!Array.isArray(events)) throw new Error("Invalid opportunity feed.");
   return events.filter(e=>e.sample===true&&validInterval(e)&&Number.isFinite(e.preparationHours)&&e.preparationHours>=0);
 }

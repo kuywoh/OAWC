@@ -23,6 +23,10 @@ function navigate() {
 export function notify(result,message="Saved.") {
   const el=$("#notice"); el.textContent=result.ok?(result.persisted===false?"Saved for this session. Browser storage is unavailable.":message):result.reason;
   el.className=result.ok?"notice success":"notice error";
+  if(result.ok&&store.history.length) {
+    const undo=document.createElement("button"); undo.type="button"; undo.dataset.undo=""; undo.textContent="Undo";
+    el.append(" ",undo);
+  }
 }
 export function update(result,message) { notify(result,message); if(result.ok) render(); return result; }
 function itemCard(x) {
@@ -89,7 +93,7 @@ export function render() {
     ${button("Refresh board","data-refresh-board")}`;
   $("#tasks").innerHTML=`<h1>Tasks and events</h1>${entryForm()}<section class="panel"><h2>All items</h2>
     ${s.items.slice().sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")).map(itemCard).join("")||"<p>No items yet.</p>"}</section>`;
-  $("#settings").innerHTML=`<h1>Settings and privacy</h1><section class="panel"><h2>Local data</h2><p>Your planner is stored in this browser. Chat messages and relevant tool results go to your chosen model provider when you use the assistant.</p>${button("Undo last change","data-undo")}</section>`;
+  $("#settings").innerHTML=`<h1>Settings and privacy</h1><section class="panel"><h2>Local data</h2><p>Your planner is stored in this browser. Chat messages and relevant tool results go to your chosen model provider when you use the assistant.</p><p>For local testing, use a key with a low spending limit. The supplied runtime can save keys in a local cookie that other sites on this machine may read. Delete the saved setup in AI model settings and close the tab when finished.</p>${button("Undo last change","data-undo")}</section>`;
 }
 if(typeof document!=="undefined") {
   async function refreshBoard() {

@@ -33,6 +33,8 @@ test("expired events are refused",()=>{
 });
 test("published board data is explicitly sample data",async()=>{
   const events=JSON.parse(await readFile(new URL("../../opportunities/events.json",import.meta.url),"utf8"));
+  const manifest=JSON.parse(await readFile(new URL("../../opportunities/agent-manifest.json",import.meta.url),"utf8"));
+  assert.deepEqual(manifest.sample_events,events);
   assert.ok(events.length>0);
   for(const e of events) assert.ok(e.sample && e.courses.length && e.requirements && e.registrationDeadline && Number.isFinite(e.preparationHours));
 });

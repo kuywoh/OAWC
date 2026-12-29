@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shipmunk | Student planner</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#dashboard"><span class="placeholder" aria-hidden="true">S</span> Shipmunk</a>
+    <span class="subtle">Student planner</span>
+  </header>
+  <div class="shell">
+    <nav class="navigation" aria-label="Planner navigation">
+      <a href="#dashboard">Dashboard</a><a href="#calendar">Calendar</a>
+      <a href="#tasks">Tasks</a><a href="#profile">Profile</a>
+      <a href="#import">Import</a><a href="#opportunities">Opportunities</a>
+      <a href="#assistant">Assistant</a><a href="#settings">Settings</a>
+    </nav>
+    <main id="main" tabindex="-1">
+      <div id="notice" role="status" aria-live="polite"></div>
+      <section id="dashboard" class="page"></section>
+      <section id="calendar" class="page" hidden></section>
+      <section id="tasks" class="page" hidden></section>
+      <section id="profile" class="page" hidden></section>
+      <section id="import" class="page" hidden></section>
+      <section id="opportunities" class="page" hidden></section>
+      <section id="assistant" class="page" hidden>
+        <h1>Planner assistant</h1>
+        <p>The assistant can read relevant schedule details and make requested changes. Messages and tool results are sent to your selected AI provider.</p>
+        <div id="assistant-status" role="status">Loading assistant…</div><div id="agent-app"></div>
+      </section>
+      <section id="settings" class="page"></section>
+    </main>
+  </div>
+  <dialog id="review-dialog" aria-labelledby="review-title"></dialog>
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./site.js"></script>
+</body>
+</html>

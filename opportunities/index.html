@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shipmunk | Opportunity board</title><link rel="stylesheet" href="./styles.css"></head>
+<body>
+  <header class="topbar"><a class="brand" href="#events"><span class="placeholder" aria-hidden="true">S</span> Shipmunk</a><span class="subtle">Opportunity board</span></header>
+  <div class="shell"><nav class="navigation" aria-label="Board navigation">
+    <a href="#events">Events</a><a href="#assistant">Assistant</a><a href="#about">About</a></nav>
+    <main>
+      <section id="events" class="page"><p class="eyebrow">Sample event library</p><h1>Opportunity board</h1>
+        <p>All listings are fictional samples for planning practice. Registration is unavailable.</p>
+        <div class="panel form-grid"><label>Search<input id="search" type="search" placeholder="Course, interest or event"></label>
+          <label>Category<select id="category"><option value="">All categories</option><option>Hackathon</option><option>Competition</option><option>Workshop</option><option>Meetup</option></select></label></div>
+        <div id="event-list" aria-live="polite"></div>
+      </section>
+      <section id="assistant" class="page" hidden><h1>Opportunity assistant</h1><p>Ask about sample events. Messages and event details go to your selected model provider.</p>
+        <div id="assistant-status" role="status">Loading assistant…</div><div id="agent-app"></div></section>
+      <section id="about" class="page" hidden><h1>About this board</h1><div class="panel"><p>This board publishes read-only sample events for the Shipmunk planner. It does not accept registrations or student records.</p></div></section>
+    </main>
+  </div><script type="module" src="./app.js"></script><script type="module" src="./site.js"></script>
+</body></html>

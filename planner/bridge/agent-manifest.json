@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "shipmunk_planner"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

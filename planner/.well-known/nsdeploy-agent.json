@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "shipmunk_planner",
+  "front_man": "shipmunk_planner",
+  "available": false,
+  "reason": "Static browser site."
+}

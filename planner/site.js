@@ -12,6 +12,9 @@ export class AssistantMount {
       AssistantMount.engine=engine;
       AssistantMount.defaultReview=engine.onActionConfirm; engine.onActionConfirm=AssistantMount.review;
       AssistantMount.defaultConsent=engine.onConsent; engine.onConsent=AssistantMount.consent;
+      // Key first, then a list of the models it can use.
+      const [{mountModelPicker},{API_KEY_PROVIDERS,providerForApiKey}]=await Promise.all([import("./model-picker.js"),import("./runtime/ui.js")]);
+      mountModelPicker({providers:API_KEY_PROVIDERS,providerForApiKey});
       const needsKey=AssistantMount.needsKey(engine);
       status.textContent=needsKey?"Add your AI provider key below to start.":"Can read and change your schedule";
       const input=document.querySelector("#ns-input");

@@ -141,3 +141,9 @@ body>dialog::backdrop{background:#38200f73}body>dialog h2{font-size:1.35rem;font
   .event-row{grid-template-columns:3.5rem minmax(0,1fr)}.event-row>button{grid-column:2;justify-self:start}
 }
 @media(prefers-reduced-motion:no-preference){button,.button,.navigation a{transition:background .15s}}
+
+/* Key, provider and model in the AI model settings */
+.model-picker{display:flex;flex-direction:column;gap:.5rem}
+.model-picker p{margin:0;font-size:.8125rem;color:var(--muted)}.model-picker p:empty{display:none}.model-picker .warn{color:var(--danger)}
+#agent-app #picker-load,#agent-app .ns-start-actions button:not(#ns-apply){background:var(--paper);color:var(--brown-dark);border:1px solid var(--control-line)}#agent-app #picker-load:hover,#agent-app .ns-start-actions button:not(#ns-apply):hover{background:var(--cream)}
+#agent-app .model-picker select:disabled{color:var(--muted);background:var(--cream-soft)}

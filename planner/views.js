@@ -121,7 +121,7 @@ export function opportunitiesView({matches,boardError,boardLink}) {
 }
 export function settingsView() {
   return `<h1>Settings and privacy</h1><section class="panel"><h2>Where your data goes</h2>
-    <p>Your planner is saved in this browser. When you use the assistant, your messages and the schedule details it reads go to the AI provider you choose.</p>
+    <p>Your planner is saved in this browser. When you use the assistant, your messages and the schedule details it reads go to the AI provider you choose. With Cloudflare, they and your token pass through this site's relay, which stores nothing.</p>
     <p>The opportunity board gets nothing about you. The assistant shows you each request before it asks the board, and blocks one that contains your course, interests or item titles.</p>
     <p>Use an AI key with a low spending limit. When you test on your own computer, the key is also kept in a cookie that other local pages can read. To remove it, open AI model settings, then Advanced settings, choose Delete setup and close the tab.</p></section>
     <section class="panel"><h2>Undo</h2><p>Takes back your last small change from this session. Confirmed deletions and moves can't be undone.</p><button type="button" data-undo>Undo last change</button></section>`;

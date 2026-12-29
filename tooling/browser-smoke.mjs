@@ -1,17 +1,15 @@
 // Runs both real sites in Chrome: pages, chat, agent link and import.
 // The model is scripted here, so this shows the sites work, not how well a live model does.
 //   npm install --prefix tooling/browser-test playwright
-//   CHROME_PATH=<chrome> node tooling/browser-smoke.mjs [pages] [chat] [import]
+//   CHROME_PATH=<chrome> node tooling/browser-smoke.mjs [pages] [chat] [models] [cloudflare] [import]
 import {spawn} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import path from "node:path";
 import assert from "node:assert/strict";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE||path.join(root,"tooling/browser-test/node_modules/playwright/index.mjs")).href);
-const server=path.join(root,"tooling/upstream/skills/agentify-website/scripts/serve_site.mjs");
 const PLANNER="http://localhost:8080/", BOARD="http://127.0.0.1:8081/", NOW=new Date(2027,0,19,13,20);
-const servers=[["planner","localhost","8080"],["opportunities","127.0.0.1","8081"]].map(([dir,host,port])=>
-  spawn(process.execPath,[server,path.join(root,dir),"--host",host,"--port",port],{stdio:"ignore"}));
+const servers=[spawn(process.execPath,[path.join(root,"tooling/serve-local.mjs")],{stdio:"ignore"})];
 const asked=process.argv.slice(2), results=[];
 async function open(browser,url,viewport={width:1440,height:900},setup) {
   const context=await browser.newContext({viewport}); if(setup) await context.addInitScript(setup);
@@ -160,6 +158,66 @@ async function chat(browser) {
   assert.ok(size<16000,`${size} characters is over 16,000`);
 }
 
+// Paste a key, load its models, pick one. Provider replies are scripted.
+async function models(browser) {
+  for(const url of [PLANNER,BOARD]) {
+    const page=await open(browser,url), calls=[]; let status=200;
+    await page.route(/api\.(groq|openai|mistral)\.com/,r=>{calls.push([r.request().url(),r.request().headers().authorization??r.request().method()]);
+      return r.fulfill({status,contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({data:[{id:"whisper-large-v3"},{id:"openai/gpt-oss-120b"},{id:"llama-3.3-70b"}]})});});
+    const key=page.locator("#ns-key"), load=page.locator("#picker-load"), note=page.locator("#picker-status");
+    await load.click(); assert.match(await note.innerText(),/Paste your API key/);
+    await key.fill("no-known-prefix"); await load.click(); assert.match(await note.innerText(),/Choose which provider/);
+    await key.fill("gsk_scripted_test_value"); assert.equal(await page.locator("#picker-provider").inputValue(),"Groq");
+    await page.locator("#picker-provider").selectOption("OpenAI"); await load.click(); assert.match(await note.innerText(),/wasn't sent/); assert.equal(calls.length,0,"a key goes nowhere before Load models, or to the wrong provider");
+    await page.locator("#picker-provider").selectOption("Groq"); status=401; await load.click(); await page.getByText(/didn't accept this key/).waitFor();
+    status=200; await load.click(); await page.getByText(/2 models/).waitFor();
+    assert.deepEqual(await page.locator("#picker-model option").allInnerTexts(),["llama-3.3-70b","openai/gpt-oss-120b"]); assert.equal(await page.locator("#picker-model").inputValue(),"openai/gpt-oss-120b");
+    if(process.env.SHOTS&&url===PLANNER) await page.screenshot({path:process.env.SHOTS+"/models.png"});
+    await page.locator("#picker-model").selectOption("llama-3.3-70b");
+    await Promise.all([page.waitForNavigation(),page.locator("#ns-apply").click()]);
+    await page.waitForFunction(()=>document.querySelector("#picker-model")?.value==="llama-3.3-70b");
+    assert.match(await page.locator("#ns-in-use").textContent(),/Groq.*llama-3\.3-70b/); assert.equal(await page.locator("#picker-provider").inputValue(),"Groq");
+    const keyed=calls.filter(([,a])=>a.startsWith("Bearer")); assert.ok(keyed.length&&keyed.every(([u,a])=>u==="https://api.groq.com/openai/v1/models"&&a==="Bearer gsk_scripted_test_value"),JSON.stringify(calls)); assert.deepEqual(page.errors,[]);
+    let sent; await page.route("**/chat/completions",r=>{sent=r.request().postDataJSON().model; return r.fulfill({status:200,headers:{"content-type":"text/event-stream","access-control-allow-origin":"*"},body:'data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'});});
+    await page.locator("#ns-input").fill("Hi"); await page.locator("#ns-send").click(); await page.getByText("Hello",{exact:true}).waitFor(); assert.equal(sent,"llama-3.3-70b","chat uses the picked model");
+  }
+  results.push("models: key first, provider recognized, dropdown filled, saved and used by chat, on both sites");
+}
+
+// The real relay code answers here, with Cloudflare's side scripted.
+async function cloudflare(browser) {
+  const {relay}=await import(pathToFileURL(path.join(root,"planner/_worker.js")).href);
+  for(const url of [PLANNER,BOARD]) {
+    const page=await open(browser,url), asked=[], id="a1".repeat(16); let refuse=true;
+    await page.route("**/cf/**",async route=>{
+      const q=route.request(), r=await relay(new Request(q.url(),{method:q.method(),headers:await q.allHeaders(),body:q.postData()??undefined}),async(to,o)=>{
+        asked.push({to,token:o.headers.authorization,body:o.body&&JSON.parse(o.body)});
+        if(refuse) return Response.json({success:false,errors:[{message:"Authentication error"}]},{status:403});
+        if(to.includes("/models/search")) return Response.json({result:[{name:"@cf/zeta/tool-model",properties:[{property_id:"function_calling",value:"true"}]},{name:"@cf/openai/gpt-oss-120b",properties:[{property_id:"function_calling",value:"true"}]},{name:"@cf/no/tools"}]});
+        return new Response('data: {"choices":[{"index":0,"delta":{"content":"From Workers AI"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{"content-type":"text/event-stream"}});
+      });
+      await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
+    });
+    const outside=[]; page.on("request",r=>{if(![new URL(PLANNER).origin,new URL(BOARD).origin].includes(new URL(r.url()).origin)&&/^http/.test(r.url())) outside.push(r.url());});
+    const key=page.locator("#ns-key"), load=page.locator("#picker-load"), note=page.locator("#picker-status"), save=page.locator("#ns-apply");
+    await key.fill("cfk_scripted_global_key"); assert.match(await note.innerText(),/Global API Key/); await load.click(); await save.click();
+    assert.match(await note.innerText(),/wasn't sent or saved/); assert.ok(!(await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage})+document.cookie)).includes("cfk_"));
+    await key.fill("cfut_scripted_token"); assert.equal(await page.locator("#picker-provider").inputValue(),"Cloudflare Workers AI");
+    assert.equal(await page.locator(".ns-settings-advanced").getAttribute("open"),null);
+    await save.click(); assert.match(await note.innerText(),/Load your Cloudflare models/); await load.click(); assert.match(await note.innerText(),/32 letters/); assert.equal(asked.length,0);
+    await page.locator("#picker-account").fill(id); await load.click(); await page.getByText(/didn't accept this token and account ID/).waitFor();
+    refuse=false; await load.click(); await page.getByText(/2 models/).waitFor(); assert.equal(await page.locator("#picker-model").inputValue(),"@cf/openai/gpt-oss-120b");
+    if(process.env.SHOTS&&url===PLANNER) {await page.locator("[data-ns-slot=settings]").evaluate(e=>{e.scrollTop=30;}); await page.screenshot({path:process.env.SHOTS+"/cloudflare.png"});}
+    await page.locator("#picker-model").selectOption("@cf/zeta/tool-model"); await Promise.all([page.waitForNavigation(),save.click()]);
+    await page.waitForFunction(()=>document.querySelector("#picker-model")?.value==="@cf/zeta/tool-model");
+    assert.equal(await page.locator("#picker-account").inputValue(),id); assert.match(await page.locator("#ns-in-use").textContent(),/Cloudflare Workers AI, through this site.*tool-model/);
+    await page.locator("#ns-input").fill("Hi"); await page.locator("#ns-send").click(); await page.getByText("From Workers AI").waitFor();
+    assert.equal(asked.at(-1).body.model,"@cf/zeta/tool-model"); assert.ok(asked.every(a=>a.to.startsWith("https://api.cloudflare.com/client/v4/accounts/"+id+"/ai/")&&a.token==="Bearer cfut_scripted_token"));
+    assert.deepEqual(outside,[],"the browser calls no other site"); assert.deepEqual(page.errors,[]);
+  }
+  results.push("cloudflare: token and account ID load Workers AI models, chat uses the picked one through the relay, and a Global API Key is refused");
+}
+
 async function imports(browser) {
   const page=await open(browser,PLANNER), maker=await browser.newPage();
   const lines=["Physics 2027-01-20 11:00-12:00","Biology Mon Wed 1pm-2pm"];
@@ -187,7 +245,7 @@ let browser, failed=0;
 try {
   for(let i=0;i<40;i++) {try {await fetch(PLANNER); await fetch(BOARD); break;} catch {await new Promise(r=>setTimeout(r,250));}}
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true});
-  const suites=Object.entries({pages,chat,import:imports}).filter(([n])=>!asked.length||asked.includes(n));
+  const suites=Object.entries({pages,chat,models,cloudflare,import:imports}).filter(([n])=>!asked.length||asked.includes(n));
   await Promise.all(suites.map(async([name,run])=>{
     try {await run(browser); results.push(`PASS ${name}`);} catch(e) {failed++; results.push(`FAIL ${name}: ${e.stack.split("\n").slice(0,12).join("\n")}`);}
   }));

@@ -8,19 +8,24 @@ Two static, browser-based sites for the Open Agentic Web Challenge.
 
 ## Run locally
 
-Install Node.js 22 or newer. Open two terminals in this folder.
+Install Node.js 22 or newer. In a terminal in this folder:
 
 ```powershell
-node tooling/upstream/skills/agentify-website/scripts/serve_site.mjs planner --host localhost --port 8080
+npm start
 ```
 
-```powershell
-node tooling/upstream/skills/agentify-website/scripts/serve_site.mjs opportunities --host 127.0.0.1 --port 8081
-```
+Open the [planner](http://localhost:8080/) and the [board](http://127.0.0.1:8081/). Use these exact addresses: the planner expects the board at `127.0.0.1:8081`, and different host names keep the two sites apart. Press Ctrl+C to stop both. Nothing needs installing first.
 
-Open the [planner](http://localhost:8080/) and the [board](http://127.0.0.1:8081/). Use these exact addresses: the planner expects the board at `127.0.0.1:8081`, and different host names keep the two sites apart. Stop a server with Ctrl+C.
+Every page works without an AI key. To chat, open AI model settings and paste your own key. Select Load models, pick a model from the list, then select Save and start. Most keys show their provider by themselves; otherwise choose it from the list. The key goes only to that provider. Never put a key in a project file or a chat message. Use one with a low spending limit. On a local address the runtime also keeps the key in a cookie that other local pages can read, so delete the setup under Advanced settings when you finish.
 
-Every page works without an AI key. To chat, open AI model settings, choose a provider and enter your own key there. Never put a key in a project file or a chat message. Use one with a low spending limit. On a local address the runtime also keeps the key in a cookie that other local pages can read, so delete the setup under Advanced settings when you finish.
+### Use a Cloudflare key
+
+1. In the Cloudflare dashboard, open Workers AI and choose Use REST API. Create the Workers AI token it offers, and copy the token and your account ID.
+2. In AI model settings, paste the token, add the account ID, then select Load models.
+
+Don't use your Global API Key. It opens your whole Cloudflare account, and the site refuses it.
+
+Cloudflare blocks calls made straight from a web page, so these calls go through a small relay on the site's own address (`_worker.js`). It passes on the token and the chat to Workers AI only, and stores and logs nothing. The list shows the models that can use the planner's tools. Other providers don't use the relay.
 
 ## How it works
 
@@ -35,7 +40,7 @@ Classes, exams and fixed items never move. If the schedule changes after a previ
 ### What leaves the browser
 
 - The planner is saved in browser storage only.
-- Chat messages, and the schedule details an answer needs, go to the AI provider the student chose.
+- Chat messages, and the schedule details an answer needs, go to the AI provider the student chose. With Cloudflare, they pass through the site's own relay.
 - The board receives no student details. Matching events to a course, interests and free time runs in the browser. Before a request goes to the board's assistant, the planner blocks it if it has the student's course, interests or item titles, or is too long to show in full. Other personal words typed into chat aren't detected, so the student still reads each request on the card.
 - All events are samples. Nothing registers a student.
 
@@ -48,6 +53,8 @@ Classes, exams and fixed items never move. If the schedule changes after a previ
 | Planner pages | `planner/views.js` (HTML), `planner/app.js` (clicks and forms) | Reload |
 | Planning rules | `planner/scheduling.js`, `operations.js`, `state.js`, `matching.js` | Run the tests |
 | Assistant actions | `site-actions.js` in each site | Run the tests |
+| Key, provider and model list | `model-picker.js` in both sites (keep the copies the same) | Run the tests |
+| Cloudflare relay | `_worker.js` in both sites (keep the copies the same) | Run the tests, then restart `npm start` |
 | Agents' instructions | the `.hocon` file in each site | `node tooling/configure.mjs` |
 | Sample events | `opportunities/events.json` | `node tooling/configure.mjs` |
 
@@ -71,7 +78,7 @@ node tooling/verify-local.mjs "C:\Program Files\Google\Chrome\Application\chrome
 
 `verify-local.mjs` starts both sites, runs `check_partner.mjs` and `conformance/check_site.mjs`, and writes `tooling/reports/local-checks.json`.
 
-The browser test drives both sites in Chrome: pages, chat, the link between the agents, and import.
+The browser test drives both sites in Chrome: pages, chat, the model list, the link between the agents, and import.
 
 ```powershell
 npm install --prefix tooling/browser-test playwright
@@ -81,7 +88,7 @@ node tooling/browser-smoke.mjs
 
 ## Publish
 
-Host the two sites at two different addresses, such as two Cloudflare Pages or Netlify projects. On one shared address, the runtime skips the consent card and the sites share storage. Neither needs a server or a build step.
+Host the two sites at two different addresses, such as two Cloudflare Pages or Netlify projects. On one shared address, the runtime skips the consent card and the sites share storage. Neither needs a build step. The Cloudflare relay runs only on Cloudflare Pages, from `_worker.js` and `_routes.json`. On other hosts the sites work with every other provider.
 
 1. Publish everything in `opportunities/`, including the hidden `.well-known/` folder and `_headers`.
 2. Run `node tooling/configure.mjs --board https://your-board-address/` to point the planner at it.
@@ -99,5 +106,6 @@ node tooling/upstream/conformance/check_site.mjs https://your-board-address/
 ## Not tested yet
 
 - Chat with a live AI model. The chat tests use a scripted model with the real sites.
+- Cloudflare Workers AI with a real token. The tests use the real relay with scripted Cloudflare replies.
 - Public HTTPS hosting.
 - Import of real timetable photos. The tests use clear generated ones.

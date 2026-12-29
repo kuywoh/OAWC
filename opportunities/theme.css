@@ -1,0 +1,21 @@
+/* Shipmunk's look: fonts and colors only. Both sites use the same copy of this file.
+   Fonts are Nunito (headings) and Geist (text), both under the SIL Open Font License.
+   Browns are sampled from the mascot picture: stripe #85451F, body #C2753D, cream #FEEFDC. */
+@font-face{font-family:"Nunito";src:url("./fonts/nunito-latin-ext-wght-normal.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Nunito";src:url("./fonts/nunito-latin-wght-normal.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:"Geist";src:url("./fonts/geist-latin-ext-wght-normal.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Geist";src:url("./fonts/geist-latin-wght-normal.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+:root{
+  --font-heading:ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif;
+  --font-body:"Geist",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --brown:#85451f; --brown-dark:#6b3517; --brown-mid:#c2753d; --tan:#ecc49c;
+  --cream:#feefdc; --cream-soft:#fff8ef; --paper:#fffdfa;
+  --ink:#38200f; --muted:#7a5a43; --line:#ecdac6; --control-line:#a98467;
+  --amber:#f3a83b; --amber-soft:#fde6bd; --amber-ink:#744200;
+  --danger:#a32f1b; --danger-soft:#fbe3dc;
+  /* Calendar blocks: background, then edge */
+  --class:#f6dcc0; --class-edge:#85451f;
+  --exam:#fde0ae; --exam-edge:#b76a00;
+  --task:#f3e8db; --task-edge:#a9805d;
+  --event:#e9cdb7; --event-edge:#5b2c12;
+}

@@ -5,15 +5,17 @@
       "name": "shipmunk_planner",
       "front_man": "shipmunk_planner",
       "hocon": "./shipmunk_planner.network.json",
-      "description": "Manage your schedule, tasks and study time with Shipmunk.",
+      "description": "Ask me to find free time, plan tasks around your classes, or check which sample events fit your schedule.",
       "tags": [
         "student-planner"
       ],
       "sample_queries": [
-        "Find a free hour this week.",
-        "Add a task due Friday.",
-        "Organize my flexible study sessions.",
-        "Register me for an event."
+        "What does my week look like?",
+        "Add a two-hour essay outline due in five days, then find time for it.",
+        "I can't study tomorrow. Move my flexible items to other days.",
+        "What sample workshops does the opportunity board have next month?",
+        "Which sample events fit my schedule?",
+        "Register me for a hackathon."
       ]
     }
   ],
@@ -22,11 +24,13 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": [],
+  "allowed_peers": [
+    "http://127.0.0.1:8081"
+  ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Local agents and page-local actions only."
+    "note": "Calls the opportunity board in allowed_peers after the student agrees."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -36,7 +40,7 @@
     "reason": "Static browser site."
   },
   "theme": {
-    "primary": "#244b82"
+    "primary": "#85451F"
   },
   "linking": {
     "protocol": "nsdeploy-link/v1",
@@ -74,16 +78,17 @@
       "check_clashes",
       "find_slot",
       "add_task",
+      "plan_task",
       "add_event",
       "edit_flexible_item",
-      "preview_rearrangement",
-      "organize_tasks",
-      "apply_rearrangement",
-      "preview_delete",
-      "delete_item",
       "undo_change",
       "match_opportunities",
-      "preview_opportunity_plan"
+      "preview_rearrangement",
+      "organize_tasks",
+      "preview_opportunity_plan",
+      "apply_rearrangement",
+      "preview_delete",
+      "delete_item"
     ]
   }
 }

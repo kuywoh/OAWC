@@ -1,14 +1,14 @@
 import {store,update,esc} from "./app.js";
 import {extractSchedule,parseClasses} from "./importer.js";
-import {weeklyClasses} from "./state.js";
+import {weeklyClasses,MAX_BATCH} from "./state.js";
 import {today,addDays,validInterval} from "./scheduling.js";
 const root=document.querySelector("#import");
-root.innerHTML=`<h1>Import classes</h1><p>Choose a photo or PDF. English text is extracted on this device. Review every class before saving.</p>
+root.innerHTML=`<h1>Import classes</h1><p class="subtle">Choose a photo or PDF. English text is extracted on this device. Review every class before saving.</p>
   <form id="extract-form" class="panel form-grid">
     <label class="wide">Photo or PDF<input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
     <label>Term start<input name="termStart" type="date" value="${today()}" required></label>
     <label>Term end<input name="termEnd" type="date" value="${addDays(today(),112)}" required></label>
-    <div class="wide"><button type="submit">Extract for review</button></div>
+    <div class="wide"><button type="submit" class="primary">Extract for review</button></div>
   </form><p id="extract-status" role="status" aria-live="polite"></p><div id="import-review"></div>`;
 const form=root.querySelector("#extract-form"), status=root.querySelector("#extract-status"), review=root.querySelector("#import-review");
 let rows=[], text="", termStart="",termEnd="";
@@ -25,7 +25,7 @@ function draw() {
     <details><summary>Extracted text</summary><label>Text<textarea id="extracted-text" rows="6">${esc(text)}</textarea></label>
       <button type="button" data-parse>Rebuild rows from text</button></details>
     <form id="review-import-form">${rows.map(rowMarkup).join("")}
-      <button type="button" data-add-row>Add class row</button> <button type="submit">Save reviewed classes</button>
+      <button type="button" data-add-row>Add class row</button> <button type="submit" class="primary">Save reviewed classes</button>
       <button type="button" data-cancel-import>Discard import</button></form>`;
 }
 function readRows() {
@@ -60,7 +60,7 @@ review.addEventListener("submit",e=>{
     status.textContent="Each row needs a name, valid date and time range. Repeat end must follow the first date."; return;
   }
   const classes=rows.flatMap(r=>weeklyClasses({...r,type:"class",fixed:true},r.until));
-  if(classes.length>150) {status.textContent="Import at most 150 class occurrences at once."; return;}
+  if(classes.length>MAX_BATCH) {status.textContent=`Import at most ${MAX_BATCH} class occurrences at once.`; return;}
   const result=store.addMany(classes);
   if(!result.ok) {status.textContent=result.reason+" No classes were saved."; return;}
   update(result,`${classes.length} class occurrences saved.`);

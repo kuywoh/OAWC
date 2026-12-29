@@ -2,77 +2,102 @@
 
 Two static, browser-based sites for the Open Agentic Web Challenge.
 
-- `planner/` contains the student dashboard, calendar, profile, tasks, assistant and class import.
-- `opportunities/` contains the searchable sample event board and its read-only assistant.
-- `tooling/upstream/` contains the selected public skill and conformance files from revision `c1083748806d7c1d84fea06e85142630c39f73cb`. No repository was cloned.
+- `planner/`: a student's dashboard, calendar, tasks, profile and class import, with a planner assistant.
+- `opportunities/`: a public board of sample student events, with its own read-only assistant.
+- `tooling/upstream/`: the public skill and conformance files from [agentic-web](https://github.com/cognizant-ai-labs/agentic-web), revision `c1083748806d7c1d84fea06e85142630c39f73cb`.
 
 ## Run locally
 
-Install Node.js 22 or newer. Open two PowerShell windows in this project folder.
-
-In the first window
+Install Node.js 22 or newer. Open two terminals in this folder.
 
 ```powershell
 node tooling/upstream/skills/agentify-website/scripts/serve_site.mjs planner --host localhost --port 8080
 ```
 
-In the second window
-
 ```powershell
 node tooling/upstream/skills/agentify-website/scripts/serve_site.mjs opportunities --host 127.0.0.1 --port 8081
 ```
 
-Open [Planner](http://localhost:8080/) and [Opportunity Board](http://127.0.0.1:8081/). Stop each server with Ctrl+C. The planner detects these local addresses automatically. The different host names keep the runtime's local settings separate.
+Open the [planner](http://localhost:8080/) and the [board](http://127.0.0.1:8081/). Use these exact addresses: the planner expects the board at `127.0.0.1:8081`, and different host names keep the two sites apart. Stop a server with Ctrl+C.
 
-Manual planning works without a model key. To use chat, open Assistant, expand AI model settings, select a provider and enter your own key there. Never put a key in a project file or chat message. Use a key with a low spending limit for local testing. The supplied runtime can save keys in a local cookie readable by other local sites. Delete the saved setup in the runtime settings and close the tab after testing.
+Every page works without an AI key. To chat, open AI model settings, choose a provider and enter your own key there. Never put a key in a project file or a chat message. Use one with a low spending limit. On a local address the runtime also keeps the key in a cookie that other local pages can read, so delete the setup under Advanced settings when you finish.
 
-## How planning works
+## How it works
 
-The planner stores its records in browser storage. Chat messages and the tool results used by the assistant are sent to the selected model provider. The app explains this before chat. The board receives a fixed request for its public manifest, with no student information in the request. Matching and schedule calculations run locally in JavaScript.
+JavaScript does all date, overlap and free-time math. The model only chooses which action to call.
 
-Classes, exams and fixed items cannot be moved. Small requested changes can be undone during the current session. Deletions and multi-item changes show a preview and require confirmation. A changed schedule invalidates an old preview. Sample opportunities can be added to the local plan with preparation blocks. This never registers the student.
+- **Planner assistant** answers questions and makes small changes: add or plan one task, add an event, edit a flexible item, undo. These run at once, and the page offers Undo.
+- **Schedule changes assistant** deletes items, moves several items, or adds a sample event with preparation time. The browser always asks first. These changes can't be undone.
+- **Opportunity board assistant** is on the other site. The planner's assistant asks it what events exist, after the student agrees on a card that shows the request.
 
-The board publishes its event data in `events.json` and a generated `sample_events` field in `agent-manifest.json`. The planner reads the public manifest directly to keep student information out of partner requests. The board also publishes a read-only agent bridge. The planner does not send free-text requests to the board's agent.
+Classes, exams and fixed items never move. If the schedule changes after a preview, the preview is refused. A task with an estimated length goes into free study time before its deadline, in up to four parts when no single window is long enough.
+
+### What leaves the browser
+
+- The planner is saved in browser storage only.
+- Chat messages, and the schedule details an answer needs, go to the AI provider the student chose.
+- The board receives no student details. Matching events to a course, interests and free time runs in the browser. Before a request goes to the board's assistant, the planner blocks it if it has the student's course, interests or item titles, or is too long to show in full. Other personal words typed into chat aren't detected, so the student still reads each request on the card.
+- All events are samples. Nothing registers a student.
+
+## Files to edit
+
+| To change | Edit | Then |
+| --- | --- | --- |
+| Colors and fonts | `theme.css` in both sites (keep the copies the same) | Reload |
+| Layout | `styles.css` in both sites (keep the copies the same) | Reload |
+| Planner pages | `planner/views.js` (HTML), `planner/app.js` (clicks and forms) | Reload |
+| Planning rules | `planner/scheduling.js`, `operations.js`, `state.js`, `matching.js` | Run the tests |
+| Assistant actions | `site-actions.js` in each site | Run the tests |
+| Agents' instructions | the `.hocon` file in each site | `node tooling/configure.mjs` |
+| Sample events | `opportunities/events.json` | `node tooling/configure.mjs` |
+
+Don't edit `runtime/`, `bridge/`, `.well-known/`, `*.network.json` or `agent-mcp.json` by hand.
+
+The logo and mascot are dashed placeholders with the class `placeholder` in each `index.html`.
+
+Headings use Nunito and text uses Geist, both under the SIL Open Font License. The font files and licences are in `fonts/`. On Apple devices, headings use the built-in rounded system font.
 
 ## Import
 
-Choose a JPEG, PNG, WebP or PDF up to 15 MB. PDF import supports up to 12 pages. PDF.js reads text-based PDFs and Tesseract performs English OCR on images and scanned pages. The libraries and English data are bundled locally in `planner/vendor/`. Import files are processed in the browser and are not sent to the model.
+Choose a JPEG, PNG, WebP or PDF of up to 15 MB and 12 pages. PDF.js reads text PDFs, and Tesseract reads photos and scanned pages in English. Both run on the device from `planner/vendor/`. The student reviews every class before it is saved. ISO dates, weekday names and time ranges are recognized. Timetable grids and handwriting need correcting by hand.
 
-Choose the term dates for weekly classes. Review and correct every extracted name, date and time, then save. The parser recognizes ISO dates, weekday names and time ranges. Unrecognized details need manual correction. Busy or complex layouts may require substantial editing.
-
-## Build and test
-
-The generated network and discovery files are already included. To rebuild both networks after editing their HOCON or manifests
+## Test
 
 ```powershell
-$skill = "tooling/upstream/skills/agentify-website/scripts"
-node "$skill/build_network.mjs" planner/shipmunk_planner.hocon --manifest planner/agent-manifest.json
-node "$skill/build_network.mjs" opportunities/shipmunk_opportunities.hocon --manifest opportunities/agent-manifest.json
-node "$skill/build_network.mjs" planner/shipmunk_planner.hocon --manifest planner/agent-manifest.json --check
-node "$skill/build_network.mjs" opportunities/shipmunk_opportunities.hocon --manifest opportunities/agent-manifest.json --check
-node --test planner/tests/*.test.mjs opportunities/tests/*.test.mjs
-```
-
-After changing `opportunities/events.json`, run `node tooling/configure.mjs` to refresh the public manifest, then rebuild both networks. This configuration script also regenerates the manifests and HOCON from its settings. Preserve any manual changes by updating the script first.
-
-For a local partner and scripted browser conformance check, install Chrome or Chromium and pass its executable path
-
-```powershell
+npm test
+node tooling/configure.mjs --check
 node tooling/verify-local.mjs "C:\Program Files\Google\Chrome\Application\chrome.exe"
 ```
 
-The script starts both sites, runs `check_partner.mjs` and `conformance/check_site.mjs`, and writes `tooling/reports/local-checks.json`. Scripted checks do not verify a live model. The included report records the checks performed during development.
+`verify-local.mjs` starts both sites, runs `check_partner.mjs` and `conformance/check_site.mjs`, and writes `tooling/reports/local-checks.json`.
 
-The optional browser smoke test uses Playwright. Install it with `npm install --prefix tooling/browser-test playwright`, install Chromium with `node tooling/browser-test/node_modules/playwright/cli.js install chromium`, then run `node tooling/browser-smoke.mjs`. Set `CHROME_PATH` to use an existing browser.
+The browser test drives both sites in Chrome: pages, chat, the link between the agents, and import.
 
-## Publish over HTTPS
+```powershell
+npm install --prefix tooling/browser-test playwright
+$env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+node tooling/browser-smoke.mjs
+```
 
-Publish the complete contents of `planner/` and `opportunities/` as two static sites on an HTTPS host. Include the runtime, vendor files, bridge, discovery files and the hidden `.well-known/` folders. No server-side application or build step is required at the host.
+## Publish
 
-For two folders on the same host, publish them as `/planner/` and `/opportunities/`. For separate hosts, set `PUBLIC_BOARD_URL` in `planner/matching.js` to the board's full HTTPS folder URL, including its trailing slash. Republish the planner after changing it.
+Host the two sites at two different addresses, such as two Cloudflare Pages or Netlify projects. On one shared address, the runtime skips the consent card and the sites share storage. Neither needs a server or a build step.
 
-The public manifest, network, links, MCP metadata and discovery files must be readable by other origins for Open Agentic Web interoperability. The runtime also needs its worker and bridge served as described in `tooling/upstream/skills/agentify-website/references/bundle_and_hosting.md`. Use the host-specific instructions there. Ensure JavaScript modules and the bundled OCR data are served as files. Run the partner and conformance checks against the public HTTPS URLs before submitting.
+1. Publish everything in `opportunities/`, including the hidden `.well-known/` folder and `_headers`.
+2. Run `node tooling/configure.mjs --board https://your-board-address/` to point the planner at it.
+3. Publish everything in `planner/`, with the same hidden files.
+4. Run the checks against the public addresses, without `--local-site` or `--scripted-only`:
 
-## Verification limits
+```powershell
+node tooling/upstream/skills/agentify-website/scripts/check_partner.mjs https://your-board-address/shipmunk_opportunities --origin https://your-planner-address
+node tooling/upstream/conformance/check_site.mjs https://your-planner-address/
+node tooling/upstream/conformance/check_site.mjs https://your-board-address/
+```
 
-Local automated tests and a phone-sized browser smoke test cover the planner, matching, image OCR, text and scanned PDF import, review and board filters. The skill's local partner check and scripted conformance checks passed. Live provider responses require a visitor's key and were not tested. Public HTTPS hosting has not been deployed or verified.
+`_headers` works on Cloudflare Pages and Netlify. For other hosts, see `tooling/upstream/skills/agentify-website/references/bundle_and_hosting.md`.
+
+## Not tested yet
+
+- Chat with a live AI model. The chat tests use a scripted model with the real sites.
+- Public HTTPS hosting.
+- Import of real timetable photos. The tests use clear generated ones.

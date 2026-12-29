@@ -15,12 +15,12 @@ test("matches locally and allocates preparation before the event",()=>{
   assert.equal(m.preparation.reduce((n,x)=>n+x.minutes,0),120);
 });
 test("fixed conflicts refuse a plan; flexible conflicts can be moved in a preview",()=>{
-  const store=new PlannerStore(), scheduler=new Scheduler(store);
+  const store=new PlannerStore(), scheduler=new Scheduler(store,()=>now);
   const item={title:"Class",type:"class",date:event.date,start:"10:00",end:"11:00"};
   store.add(item);
   assert.equal(matchEvents([event],store.read(),now)[0].fits,false);
   assert.equal(scheduler.opportunity(event,now).ok,false);
-  const other=new PlannerStore(), s=new Scheduler(other);
+  const other=new PlannerStore(), s=new Scheduler(other,()=>now);
   other.add({...item,title:"Reading",type:"study"});
   const p=s.opportunity(event,now);
   assert.equal(p.ok,true); assert.equal(other.read().items.length,1);
@@ -28,7 +28,7 @@ test("fixed conflicts refuse a plan; flexible conflicts can be moved in a previe
   assert.ok(other.read().items.some(x=>x.title==="Sample: Build Day"));
 });
 test("expired events are refused",()=>{
-  const s=new PlannerStore(), scheduler=new Scheduler(s);
+  const s=new PlannerStore(), scheduler=new Scheduler(s,()=>now);
   assert.equal(scheduler.opportunity(event,new Date(2027,0,6)).ok,false);
 });
 test("published board data is explicitly sample data",async()=>{

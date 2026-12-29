@@ -1,4 +1,5 @@
 import {addDays,parseDate,minutes,clock} from "./scheduling.js";
+const MAX_ROWS=150;
 const days=["sun","mon","tue","wed","thu","fri","sat"];
 function timeValue(s) {
   const m=s.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
@@ -11,7 +12,7 @@ function timeValue(s) {
 // Extract conservatively. Unrecognized fields stay blank for student review.
 export function parseClasses(text,termStart="",termEnd="") {
   const rows=[];
-  for(const raw of text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,150)) {
+  for(const raw of text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,MAX_ROWS)) {
     const iso=raw.match(/\b\d{4}-\d{2}-\d{2}\b/);
     const dayMatches=[...raw.matchAll(/\b(sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?)\b/gi)];
     const withoutDate=iso?raw.replace(iso[0]," "):raw;
@@ -30,7 +31,7 @@ export function parseClasses(text,termStart="",termEnd="") {
       }
     } else rows.push({title,date:"",start,end,until:""});
   }
-  return rows.slice(0,150);
+  return rows.slice(0,MAX_ROWS);
 }
 const vendor=new URL("./vendor/",import.meta.url);
 export async function extractSchedule(file,onProgress=()=>{}) {

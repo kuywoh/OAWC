@@ -1,151 +1,168 @@
+// Connects the pages to the planner: state, navigation and clicks. Pages are built in views.js.
 import {PlannerStore,weeklyClasses} from "./state.js";
-import {today,addDays,weekStart,parseDate,labelDate,freeWindows} from "./scheduling.js";
+import {today,addDays,parseDate,durationOf} from "./scheduling.js";
 import {Scheduler} from "./operations.js";
-import {reviewAction} from "./review.js";
-import {loadPublicEvents,matchEvents} from "./matching.js";
-import {opportunityCards} from "./opportunity-view.js";
-export const store=new PlannerStore(typeof window!=="undefined"?window.localStorage:null);
+import {reviewContent,openReview} from "./review.js";
+import {loadPublicEvents,matchEvents,boardBase} from "./matching.js";
+import {dashboardView,calendarView,itemTable,entryForm,slotButtons,profileView,opportunitiesView,settingsView,esc} from "./views.js";
+export {esc};
+const inBrowser=typeof document!=="undefined"&&typeof window!=="undefined";
+const browserStorage=()=>{try {return window.localStorage;} catch {return null;}};
+export const store=new PlannerStore(inBrowser?browserStorage():null);
 export const scheduler=new Scheduler(store);
 const $=s=>document.querySelector(s);
-export const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const field=(name,label,type="text",value="",extra="")=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
-const button=(text,attrs="")=>`<button type="button" ${attrs}>${text}</button>`;
-let view="week", anchor=today(), editing=null;
-let publicEvents=null, boardError=false;
-const pages=["dashboard","calendar","tasks","profile","import","opportunities","assistant","settings"];
+const ui={view:"week",anchor:today(),editing:null,slot:"",proposal:null,events:null,boardError:false,last:"dashboard"};
+const pages=["dashboard","calendar","tasks","profile","import","opportunities","settings"];
 function navigate() {
-  const current=pages.includes(location.hash.slice(1))?location.hash.slice(1):"dashboard";
-  for(const p of pages) $("#"+p).hidden=p!==current;
+  const asked=location.hash.slice(1), chat=asked==="assistant", moved=pages.includes(asked)&&asked!==ui.last;
+  if(pages.includes(asked)) ui.last=asked;
+  // On a small screen the assistant is its own page. On a wide one it is always beside the page.
+  document.body.dataset.page=chat?"assistant":ui.last;
+  for(const p of pages) $("#"+p).hidden=p!==ui.last;
   document.querySelectorAll(".navigation a").forEach(a=>{
-    if(a.hash==="#"+current) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");
+    if(a.hash==="#"+(chat?"assistant":ui.last)) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");
   });
+  if(moved) {$("#notice").replaceChildren(); $("#notice").className="";}
+  $("#main").scrollTop=0;
 }
 export function notify(result,message="Saved.") {
-  const el=$("#notice"); el.textContent=result.ok?(result.persisted===false?"Saved for this session. Browser storage is unavailable.":message):result.reason;
+  if(!inBrowser) return;
+  const el=$("#notice"); el.textContent=result.ok?(result.persisted===false?"Saved for now, but this browser won't keep it after you close the page.":message):result.reason;
   el.className=result.ok?"notice success":"notice error";
   if(result.ok&&store.history.length) {
-    const undo=document.createElement("button"); undo.type="button"; undo.dataset.undo=""; undo.textContent="Undo";
-    el.append(" ",undo);
+    const undo=document.createElement("button"); undo.type="button"; undo.dataset.undo=""; undo.textContent="Undo"; el.append(" ",undo);
   }
 }
 export function update(result,message) { notify(result,message); if(result.ok) render(); return result; }
-function itemCard(x) {
-  return `<article class="item ${esc(x.type)}"><div><strong>${esc(x.title)}</strong>
-    <small>${esc(x.type)}${x.fixed?" · fixed":""}${x.start?" · "+esc(x.start)+"–"+esc(x.end):""}${x.deadline?" · due "+esc(x.deadline):""}${x.done?" · done":""}</small></div>
-    ${button("Edit",`data-edit="${esc(x.id)}"`)}</article>`;
-}
-function entryForm() {
-  const x=store.read().items.find(i=>i.id===editing);
-  return `<form id="entry-form" class="panel form-grid">
-    <h2 class="wide">${x?"Edit item":"Add an item"}</h2>
-    ${field("title","Title","text",x?.title||"",'required maxlength="120"')}
-    <label>Type<select name="type" ${x?"disabled":""}>${["class","exam","task","event","study"].map(t=>`<option value="${t}" ${t===x?.type?"selected":""}>${t}</option>`).join("")}</select></label>
-    ${field("date","Date (optional for tasks)","date",x?.date||anchor,x?.fixed?"readonly":"")}
-    ${field("start","Start","time",x?.start||"09:00",x?.fixed?"readonly":"")}
-    ${field("end","End","time",x?.end||"10:00",x?.fixed?"readonly":"")}
-    ${field("deadline","Deadline (optional)","date",x?.deadline||"")}
-    <label class="check"><input name="fixed" type="checkbox" ${x?.fixed?"checked":""} ${x?.fixed?"disabled":""}> Fixed time</label>
-    ${!x?field("repeatUntil","Repeat class weekly until (optional)","date"):""}
-    <div class="wide"><button type="submit">${x?"Save changes":"Add item"}</button>
-      ${x?button("Cancel",'data-cancel-edit')+button("Delete",`data-delete="${esc(x.id)}"`): ""}</div></form>`;
-}
-function renderDashboard(s) {
-  const day=today(), todays=s.items.filter(x=>x.date===day).sort((a,b)=>a.start.localeCompare(b.start));
-  const upcoming=s.items.filter(x=>!x.done&&x.deadline&&x.deadline>=day).sort((a,b)=>a.deadline.localeCompare(b.deadline)).slice(0,6);
-  const free=freeWindows(s.items,day,day,s.profile.studyStart,s.profile.studyEnd);
-  $("#dashboard").innerHTML=`<div class="heading"><div><p class="eyebrow">Student dashboard</p><h1>Today at a glance</h1><p>${esc(labelDate(day,{weekday:"long",month:"long",day:"numeric",year:"numeric"}))}</p></div><a class="action" href="#tasks">Manage items</a></div>
-    <div class="stats"><div class="panel"><small>Today's items</small><strong>${todays.length}</strong></div>
-    <div class="panel"><small>Upcoming deadlines</small><strong>${upcoming.length}</strong></div>
-    <div class="panel"><small>Free study time</small><strong>${(free.reduce((n,x)=>n+x.minutes,0)/60).toFixed(1)} h</strong></div></div>
-    <div class="columns"><section class="panel"><h2>Today's schedule</h2>${todays.map(itemCard).join("")||"<p>No items today.</p>"}</section>
-    <section class="panel"><h2>Upcoming deadlines</h2>${upcoming.map(itemCard).join("")||"<p>No upcoming deadlines.</p>"}</section>
-    <section class="panel"><h2>Free time</h2>${free.map(w=>`<p>${w.start}–${w.end}</p>`).join("")||"<p>No free windows today.</p>"}</section>
-    <section class="panel" id="dashboard-opps"><h2>Sample opportunities</h2>
-      ${publicEvents?matchEvents(publicEvents,s).filter(m=>m.matched).slice(0,3).map(m=>`<p>${esc(m.event.title)} · ${m.fits?"Fits":"Needs review"}</p>`).join("")||"<p>Add interests to see matches.</p>":"<p>Board unavailable or loading.</p>"}
-      <a href="#opportunities">View opportunities</a></section></div>`;
-}
-function renderCalendar(s) {
-  let dates=[];
-  if(view==="day") dates=[anchor];
-  else if(view==="week") dates=Array.from({length:7},(_,i)=>addDays(weekStart(anchor),i));
-  else { const first=anchor.slice(0,7)+"-01"; dates=Array.from({length:42},(_,i)=>addDays(weekStart(first),i)); }
-  $("#calendar").innerHTML=`<div class="heading"><div><p class="eyebrow">Calendar</p><h1>${esc(labelDate(anchor,{month:"long",year:"numeric",...(view==="day"?{day:"numeric"}:{})}))}</h1></div></div>
-    <div class="toolbar">${button("Previous",'data-nav="-1"')}${button("Today",'data-nav="today"')}${button("Next",'data-nav="1"')}
-    <div class="segmented">${["day","week","month"].map(v=>button(v[0].toUpperCase()+v.slice(1),`data-view="${v}" aria-pressed="${v===view}"`)).join("")}</div></div>
-    <div class="calendar-grid ${view}">${dates.map(d=>`<section class="calendar-cell ${d===today()?"current":""}"><button class="date-button" data-day="${d}">${esc(labelDate(d,{weekday:"short",day:"numeric"}))}</button>
-    ${s.items.filter(x=>x.date===d).sort((a,b)=>a.start.localeCompare(b.start)).map(itemCard).join("")||'<small class="empty">Free</small>'}</section>`).join("")}</div>
-    <form id="jump-form" class="toolbar"><label>Jump to date <input type="date" name="date" required value="${anchor}"></label><button>Go</button></form>`;
-}
-function renderProfile(s) {
-  const p=s.profile;
-  $("#profile").innerHTML=`<h1>Student profile</h1><form id="profile-form" class="panel form-grid">
-    ${field("course","Course","text",p.course,'maxlength="100"')}
-    <label>Year level<select name="year"><option value="">Choose year</option>${["1","2","3","4","5+","Graduate","Other"].map(y=>`<option ${p.year===y?"selected":""}>${y}</option>`).join("")}</select></label>
-    ${field("interests","Interests (comma separated)","text",p.interests,'maxlength="500"')}
-    ${field("studyStart","Preferred study start","time",p.studyStart,"required")}
-    ${field("studyEnd","Preferred study end","time",p.studyEnd,"required")}
-    <div class="wide"><button>Save profile</button></div></form>`;
-}
+// Show a waiting change on the calendar while the student reviews it.
+export function setPreview(proposal) {ui.proposal=proposal; if(inBrowser) render();}
 export function render() {
-  const s=store.read(); renderDashboard(s); renderCalendar(s); renderProfile(s);
-  $("#opportunities").innerHTML=`<h1>Sample opportunities</h1><p>Planning an event does not register you. Matching runs on this device.</p>
-    ${publicEvents?opportunityCards(matchEvents(publicEvents,s),esc):boardError?"<p>The board is unavailable. Try again.</p>":"<p>Loading sample events…</p>"}
-    ${button("Refresh board","data-refresh-board")}`;
-  $("#tasks").innerHTML=`<h1>Tasks and events</h1>${entryForm()}<section class="panel"><h2>All items</h2>
-    ${s.items.slice().sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")).map(itemCard).join("")||"<p>No items yet.</p>"}</section>`;
-  $("#settings").innerHTML=`<h1>Settings and privacy</h1><section class="panel"><h2>Local data</h2><p>Your planner is stored in this browser. Chat messages and relevant tool results go to your chosen model provider when you use the assistant.</p><p>For local testing, use a key with a low spending limit. The supplied runtime can save keys in a local cookie that other sites on this machine may read. Delete the saved setup in AI model settings and close the tab when finished.</p>${button("Undo last change","data-undo")}</section>`;
+  if(!inBrowser) return;
+  const s=store.read(), now=scheduler.now(), matches=ui.events&&matchEvents(ui.events,s,scheduler.clockNow());
+  const context={...ui,today:now.date,now,matches,boardLink:boardBase().href};
+  $("#dashboard").innerHTML=dashboardView(s,context);
+  $("#calendar").innerHTML=calendarView(s,context);
+  $("#opportunities").innerHTML=opportunitiesView(context);
+  const open=$("#item-list details")?.open;
+  $("#item-list").innerHTML=itemTable(s.items); if(open) $("#item-list details")?.setAttribute("open","");
+  if(ui.editing&&!s.items.some(x=>x.id===ui.editing)) {ui.editing=null; renderForm();} else renderSlots();
 }
-if(typeof document!=="undefined") {
-  async function refreshBoard() {
-    try {publicEvents=await loadPublicEvents(); boardError=false;} catch {boardError=true; publicEvents=null;}
-    render();
+// The form is drawn apart from render(), so a change by the assistant never clears what is being typed.
+function renderForm() {
+  ui.slot=""; $("#entry").innerHTML=entryForm(store.read().items.find(i=>i.id===ui.editing),scheduler.now().date); syncForm();
+}
+function syncForm() {
+  const form=$("#entry-form"), toggle=form.querySelector("[data-toggle-time]"), task=form.elements.type.value==="task";
+  form.dataset.type=form.elements.type.value; if(!task) form.dataset.timed="true";
+  const timed=form.dataset.timed==="true";
+  if(toggle) toggle.textContent=timed?"Save without a time":"Choose my own time";
+  form.querySelector("[type=submit]").textContent=ui.editing?"Save changes":task&&!timed?(ui.slot?"Add at this time":"Add without a time"):"Add item";
+  renderSlots();
+}
+function renderSlots() {
+  const form=$("#entry-form"), box=$("#slot-options"); if(!form||!box) return;
+  const length=Number(form.elements.minutes.value), deadline=form.elements.deadline.value, from=scheduler.now().date;
+  const item=ui.editing&&store.read().items.find(x=>x.id===ui.editing);
+  const show=form.dataset.type==="task"&&form.dataset.timed==="false"&&length>=5&&!(item&&store.read().items.some(x=>x.parent===item.id));
+  box.hidden=!show; if(!show) {ui.slot=""; return;}
+  const result=deadline&&deadline<from?{ok:false,reason:"That deadline has passed."}:scheduler.options(length,from,deadline||undefined);
+  if(!result.ok||!result.options.some(o=>[o.date,o.start,o.end].join("|")===ui.slot)) ui.slot="";
+  box.innerHTML=slotButtons(result,ui.slot);
+  form.querySelectorAll("[data-length]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.length)===length)));
+}
+// Read the form into an item. A task without a chosen time is saved with no date.
+function readForm(form) {
+  const f=form.elements, type=f.type.value, timed=form.dataset.timed==="true", task=type==="task";
+  const raw={title:f.title.value,type,deadline:task?f.deadline.value:"",length:task&&f.minutes.value?Number(f.minutes.value):null,date:"",start:"",end:""};
+  if(timed) Object.assign(raw,{date:f.date.value,start:f.start.value,end:f.end.value});
+  else if(ui.slot) [raw.date,raw.start,raw.end]=ui.slot.split("|");
+  if(f.fixed) raw.fixed=f.fixed.checked&&type==="event";
+  if(f.done) raw.done=f.done.checked;
+  return raw;
+}
+function saveForm(form) {
+  const old=store.read().items.find(x=>x.id===ui.editing), raw=readForm(form);
+  let result, message;
+  if(old) {
+    const {type,...patch}=raw;
+    if(old.type!=="task") {delete patch.length; patch.deadline=old.deadline;}
+    if(old.fixed) Object.assign(patch,{date:old.date,start:old.start,end:old.end,fixed:true});
+    result=store.edit(old.id,patch); message="Item updated.";
+  } else {
+    const until=form.elements.repeatUntil?.value, items=raw.type==="class"?weeklyClasses(raw,until):[raw];
+    result=items.length?store.addMany(items):{ok:false,reason:"The repeat end must be after the first class."};
+    message=items.length>1?`${items.length} classes added.`:"Item added.";
   }
+  if(result.ok) {ui.editing=null; renderForm();}
+  update(result,message); if(!result.ok) $("#notice").scrollIntoView({block:"nearest"});
+}
+// Ask with the same dialog the assistant uses, then run the change.
+async function confirmThen(action,args,run,message) {
+  const content=reviewContent(action,args,scheduler);
+  if(content.refusal) {notify({ok:false,reason:content.refusal}); return;}
+  setPreview(content.proposal||null);
+  let yes; try {yes=await openReview(content);} finally {setPreview(null);}
+  if(yes) update(run(),message);
+}
+async function refreshBoard() {
+  try {ui.events=await loadPublicEvents(); ui.boardError=false;} catch {ui.boardError=true; ui.events=null;}
+  render();
+}
+async function onClick(e) {
+  const b=e.target.closest("button"); if(!b) return;
+  const d=b.dataset;
+  if(d.view) {ui.view=d.view; render();}
+  else if(d.day) {ui.anchor=d.day; ui.view="day"; render();}
+  else if(d.nav) {
+    if(d.nav==="today") ui.anchor=today();
+    else if(ui.view==="month") {const m=parseDate(ui.anchor.slice(0,7)+"-01"); m.setMonth(m.getMonth()+Number(d.nav)); ui.anchor=`${m.getFullYear()}-${String(m.getMonth()+1).padStart(2,"0")}-01`;}
+    else ui.anchor=addDays(ui.anchor,Number(d.nav)*(ui.view==="week"?7:1));
+    render(); document.querySelector(`#calendar [data-nav="${d.nav}"]`)?.focus();
+  }
+  else if(d.edit) {ui.editing=d.edit; renderForm(); location.hash="tasks"; navigate(); $("#entry").scrollIntoView({block:"start"}); $("#entry-form input").focus();}
+  else if("cancelEdit" in d) {ui.editing=null; renderForm();}
+  else if("undo" in d) update(store.undo(),"Change undone.");
+  else if("refreshBoard" in d) await refreshBoard();
+  else if(d.length&&b.closest("#entry-form")) {$("#entry-form").elements.minutes.value=d.length; syncForm();}
+  else if(d.slot) {ui.slot=ui.slot===d.slot?"":d.slot; syncForm();}
+  else if("toggleTime" in d) {
+    const form=$("#entry-form");
+    if(form.dataset.timed==="true"&&form.elements.title.value.trim()) {form.dataset.timed="false"; ui.slot=""; saveForm(form);}
+    else {form.dataset.timed=String(form.dataset.timed!=="true"); syncForm();}
+  }
+  else if(d.plan) {
+    const item=store.read().items.find(x=>x.id===d.plan);
+    if(item&&!durationOf(item)) {ui.editing=item.id; renderForm(); notify({ok:false,reason:`Add an estimated length for ${item.title} first.`}); $("#entry-form").elements.minutes.focus();}
+    else {const r=scheduler.planTask(d.plan); update(r,r.ok&&r.blocks.length>1?`Planned in ${r.blocks.length} parts.`:"Task planned.");}
+  }
+  else if(d.planEvent) {
+    const event=ui.events?.find(x=>x.id===d.planEvent), p=event&&scheduler.opportunity(event); if(!p) return;
+    if(!p.ok) {notify(p); $("#notice").scrollIntoView({block:"nearest"}); return;}
+    await confirmThen("apply_rearrangement",{proposalId:p.proposal.id,expectedVersion:p.proposal.version},
+      ()=>scheduler.apply(p.proposal.id,p.proposal.version),"Sample event and preparation added. You are not registered.");
+  }
+  else if(d.delete) {
+    const p=scheduler.deletePreview(d.delete); if(!p.ok) {notify(p); return;}
+    await confirmThen("delete_item",{id:d.delete,expectedVersion:p.version},()=>store.delete(d.delete,p.version),"Item deleted.");
+  }
+}
+function onSubmit(e) {
+  const f=e.target; if(!["profile-form","jump-form","entry-form"].includes(f.id)) return;
+  e.preventDefault();
+  if(f.id==="entry-form") return saveForm(f);
+  const data=Object.fromEntries(new FormData(f));
+  if(f.id==="profile-form") update(store.profile(data),"Profile saved.");
+  else if(parseDate(data.date)) {ui.anchor=data.date; render();}
+}
+if(inBrowser) {
+  if(window.matchMedia("(max-width:700px)").matches) ui.view="day";
   window.addEventListener("hashchange",navigate);
-  document.addEventListener("submit",e=>{
-    const f=e.target;
-    if(!["profile-form","jump-form","entry-form"].includes(f.id)) return;
-    const data=Object.fromEntries(new FormData(f)); e.preventDefault();
-    if(f.id==="profile-form") update(store.profile(data),"Profile saved.");
-    if(f.id==="jump-form" && parseDate(data.date)) {anchor=data.date; render();}
-    if(f.id==="entry-form") {
-      const old=store.read().items.find(x=>x.id===editing);
-      const raw={...data,type:old?.type||data.type,fixed:old?.fixed||data.fixed==="on"};
-      if(raw.type==="task" && !raw.start && !raw.end) raw.date="";
-      const result=old?store.edit(old.id,raw):store.addMany(raw.type==="class"?weeklyClasses(raw,raw.repeatUntil):[raw]);
-      if(result.ok) editing=null;
-      update(result,old?"Item updated.":"Item added.");
-    }
-  });
-  document.addEventListener("click",async e=>{
-    const b=e.target.closest("button"); if(!b) return;
-    if(b.dataset.view) {view=b.dataset.view; render();}
-    if(b.dataset.day) {anchor=b.dataset.day; view="day"; render();}
-    if(b.dataset.nav) {
-      if(b.dataset.nav==="today") anchor=today();
-      else if(view==="month") {const d=parseDate(anchor); d.setDate(1); d.setMonth(d.getMonth()+Number(b.dataset.nav)); anchor=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;}
-      else anchor=addDays(anchor,Number(b.dataset.nav)*(view==="week"?7:1));
-      render();
-    }
-    if(b.dataset.edit) {editing=b.dataset.edit; location.hash="tasks"; render(); $("#entry-form input")?.focus();}
-    if(b.hasAttribute("data-cancel-edit")) {editing=null; render();}
-    if(b.hasAttribute("data-undo")) update(store.undo(),"Change undone.");
-    if(b.hasAttribute("data-refresh-board")) await refreshBoard();
-    if(b.dataset.planEvent) {
-      const event=publicEvents?.find(x=>x.id===b.dataset.planEvent);
-      if(!event) return;
-      const p=scheduler.opportunity(event);
-      if(!p.ok) {notify(p); return;}
-      const args={proposalId:p.proposal.id,expectedVersion:p.proposal.version};
-      if(await reviewAction("apply_rearrangement",args,scheduler))
-        update(scheduler.apply(args.proposalId,args.expectedVersion),"Sample event and preparation added. No registration was made.");
-    }
-    if(b.dataset.delete) {
-      const p=scheduler.deletePreview(b.dataset.delete);
-      if(!p.ok) {notify(p); return;}
-      if(await reviewAction("delete_item",{id:p.item.id,expectedVersion:p.version},scheduler)) {
-        const r=store.delete(p.item.id,p.version); if(r.ok) editing=null; update(r,"Item deleted.");
-      }
-    }
-  });
-  render(); navigate(); void refreshBoard();
+  document.addEventListener("submit",onSubmit); document.addEventListener("click",onClick);
+  document.addEventListener("input",e=>{if(e.target.closest("#entry-form")) syncForm();});
+  // Another tab saved a change, so show it here too.
+  window.addEventListener("storage",()=>{store.reload(); render();});
+  // Keep the current time line and free time fresh, but never under an open dialog.
+  setInterval(()=>{if(!document.hidden&&!document.querySelector("dialog[open]")&&!document.activeElement?.closest("#dashboard,#calendar,#opportunities,#item-list")) render();},60000);
+  $("#profile").innerHTML=profileView(store.read().profile); $("#settings").innerHTML=settingsView();
+  renderForm(); render(); navigate(); void refreshBoard();
 }

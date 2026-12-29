@@ -4,37 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shipmunk | Student planner</title>
+  <meta name="description" content="A student planner that finds study time around your classes.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="#dashboard"><span class="placeholder" aria-hidden="true">S</span> Shipmunk</a>
-    <span class="subtle">Student planner</span>
-  </header>
+<body data-page="dashboard">
+  <a class="skip" href="#main">Skip to content</a>
   <div class="shell">
-    <nav class="navigation" aria-label="Planner navigation">
-      <a href="#dashboard">Dashboard</a><a href="#calendar">Calendar</a>
-      <a href="#tasks">Tasks</a><a href="#profile">Profile</a>
-      <a href="#import">Import</a><a href="#opportunities">Opportunities</a>
-      <a href="#assistant">Assistant</a><a href="#settings">Settings</a>
-    </nav>
+    <header class="sidebar">
+      <a class="brand" href="#dashboard"><span class="placeholder" aria-hidden="true">logo</span> Shipmunk</a>
+      <nav class="navigation" aria-label="Planner">
+        <a href="#dashboard">Dashboard</a><a class="small-only" href="#assistant">Assistant</a><a href="#calendar">Calendar</a><a href="#tasks">Tasks</a>
+        <a href="#opportunities">Opportunities</a><a href="#import">Import</a>
+        <a class="push" href="#profile">Profile</a><a href="#settings">Settings</a>
+      </nav>
+    </header>
     <main id="main" tabindex="-1">
       <div id="notice" role="status" aria-live="polite"></div>
       <section id="dashboard" class="page"></section>
       <section id="calendar" class="page" hidden></section>
-      <section id="tasks" class="page" hidden></section>
+      <section id="tasks" class="page" hidden><h1>Tasks and events</h1><div id="entry"></div><h2>All items</h2><div id="item-list"></div></section>
       <section id="profile" class="page" hidden></section>
       <section id="import" class="page" hidden></section>
       <section id="opportunities" class="page" hidden></section>
-      <section id="assistant" class="page" hidden>
-        <h1>Planner assistant</h1>
-        <p>The assistant can read relevant schedule details and make requested changes. Messages and tool results are sent to your selected AI provider.</p>
-        <div id="assistant-status" role="status">Loading assistant…</div><div id="agent-app"></div>
-      </section>
-      <section id="settings" class="page"></section>
+      <section id="settings" class="page" hidden></section>
     </main>
+    <aside id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <div class="assistant-head"><span class="placeholder round" aria-hidden="true">mascot</span>
+        <div><h2 id="assistant-heading">Planner assistant</h2><p id="assistant-status" role="status">Loading the assistant…</p></div></div>
+      <div id="agent-app">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="settings"></div>
+        <details id="agents-drawer"><summary>Agents at work</summary><div data-ns-slot="header"></div><div data-ns-slot="agents"></div></details>
+      </div>
+      <p class="assistant-note">Your planner is saved in this browser. Messages and the schedule details they need go to your AI provider.</p>
+    </aside>
   </div>
-  <dialog id="review-dialog" aria-labelledby="review-title"></dialog>
   <script type="module" src="./app.js"></script>
   <script type="module" src="./import-ui.js"></script>
   <script type="module" src="./site.js"></script>

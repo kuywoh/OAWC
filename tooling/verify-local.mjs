@@ -1,4 +1,4 @@
-import {spawn,spawnSync} from "node:child_process";
+import {spawn} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
 import {writeFile,mkdir} from "node:fs/promises";
@@ -19,16 +19,19 @@ async function ready() {
   throw new Error("Local servers did not start.");
 }
 function run(label,args) {
-  const p=spawnSync(process.execPath,args,{cwd:root,encoding:"utf8",maxBuffer:15*1024*1024,timeout:180000});
-  const result={label,exit:p.status??1,output:(p.stdout||"")+(p.stderr||""),error:p.error?.message};
-  reports.push(result); console.log(label, "exit",result.exit); console.log(result.output);
+  return new Promise(resolve=>{
+    const p=spawn(process.execPath,args,{cwd:root,timeout:180000}); let output="";
+    p.stdout.on("data",d=>output+=d); p.stderr.on("data",d=>output+=d);
+    p.on("close",code=>{reports.push({label,exit:code??1,output}); console.log(label,"exit",code??1); console.log(output); resolve();});
+  });
 }
 try {
   await ready();
-  run("Board partner check",[path.join(skill,"check_partner.mjs"),"http://127.0.0.1:8081/shipmunk_opportunities","--origin","http://localhost:8080"]);
+  const checks=[run("Board partner check",[path.join(skill,"check_partner.mjs"),"http://127.0.0.1:8081/shipmunk_opportunities","--origin","http://localhost:8080"])];
   for(const [name,url] of [["planner","http://localhost:8080/"],["opportunities","http://127.0.0.1:8081/"]]) {
-    run(name+" conformance",[path.join(upstream,"conformance/check_site.mjs"),url,"--local-site","--scripted-only",...(chrome?["--chrome",chrome]:[])]);
+    checks.push(run(name+" conformance",[path.join(upstream,"conformance/check_site.mjs"),url,"--local-site","--scripted-only",...(chrome?["--chrome",chrome]:[])]));
   }
+  await Promise.all(checks);
 } finally {
   for(const p of servers) p.kill();
   await mkdir(path.join(root,"tooling/reports"),{recursive:true});

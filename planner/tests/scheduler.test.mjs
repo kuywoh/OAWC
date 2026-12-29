@@ -10,7 +10,7 @@ function setup() {
     {title:"Reading",type:"study",date,start:"10:00",end:"11:00"},
     {title:"Essay",type:"task",date,start:"11:00",end:"12:00",deadline:date}
   ]);
-  return {store,scheduler:new Scheduler(store)};
+  return {store,scheduler:new Scheduler(store,()=>new Date(2027,0,4,7,0))};
 }
 test("finds slots and refuses moving fixed classes",()=>{
   const {store,scheduler}=setup();
